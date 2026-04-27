@@ -9,6 +9,12 @@ export function normalizeLivraison(item) {
 
   return {
     id: item?.idlivraison || item?.idLivraison || item?.id || item?.numero || "-",
+    
+    livreur:
+    item?.nomLivreur ||
+    item?.livreur ||
+    item?.nom_livreur ||
+    null,
 
     nomLivraison:
       item?.nomLivraison || item?.nom_livraison || item?.nom || "-",
@@ -32,4 +38,6 @@ export function normalizeLivraison(item) {
       item?.date ||
       null,
   };
+
+
 }
