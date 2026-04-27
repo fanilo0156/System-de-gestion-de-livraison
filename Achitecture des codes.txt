@@ -1,0 +1,183 @@
+
+/mon-projet
+│
+├── backend/        
+│
+└── frontend/      
+
+
+ ARCHITECTURE BACKEND (Node.js)
+
+backend-livraison/
+│
+├── node_modules/
+├── package.json
+├── package-lock.json
+├── .env
+├── .gitignore
+│
+├── src/
+│   │
+│   ├── app.js
+│   ├── server.js
+│   │
+│   ├── config/
+│   │   └── db.js
+│   │
+│   ├── controllers/
+│   │   ├── livraison.controller.js
+│   │   ├── auth.controller.js
+│   │   └── user.controller.js
+│   │
+│   ├── routes/
+│   │   ├── livraison.routes.js
+│   │   ├── auth.routes.js
+│   │   └── user.routes.js
+│   │
+│   ├── models/
+│   │   ├── livraison.model.js
+│   │   ├── utilisateur.model.js
+│   │   ├── admin.model.js
+│   │   └── livreur.model.js
+│   │
+│   ├── services/
+│   │   ├── livraison.service.js
+│   │   ├── priority.service.js
+│   │   └── transport.service.js
+│   │
+│   ├── middlewares/
+│   │   ├── error.middleware.js
+│   │   ├── auth.middleware.js
+│   │   └── validation.middleware.js
+│   │
+│   ├── utils/
+│   │   ├── priorityQueue.js
+│   │   └── helpers.js
+│   │
+│   ├── validators/
+│   │   └── livraison.validator.js
+│   │
+│   └── tests/
+│       └── livraison.test.js
+│
+└── README.md
+
+
+
+ ARCHITECTURE FRONTEND (REACT)
+
+
+frontend/
+│
+├── public/
+│   └── vite.svg
+│
+├── src/
+│   │
+│   ├── api/
+│   │   ├── axios.js
+│   │   ├── auth.api.js
+│   │   ├── livraison.api.js
+│   │   ├── livreur.api.js
+│   │   └── utilisateur.api.js
+│   │
+│   ├── assets/
+│   │   ├── images/
+│   │   └── icons/
+│   │
+│   ├── components/
+│   │   ├── auth/
+│   │   │   ├── AuthUI.jsx
+│   │   │   └── Icon.jsx
+│   │   │
+│   │   ├── layout/
+│   │   │   ├── Navbar.jsx
+│   │   │   ├── Sidebar.jsx
+│   │   │   └── Layout.jsx
+│   │   │
+│   │   ├── common/
+│   │   │   ├── Button.jsx
+│   │   │   ├── Card.jsx
+│   │   │   ├── Input.jsx
+│   │   │   ├── Modal.jsx
+│   │   │   └── Loader.jsx
+│   │   │
+│   │   ├── livraison/
+│   │   │   ├── LivraisonForm.jsx
+│   │   │   ├── LivraisonTable.jsx
+│   │   │   ├── LivraisonCard.jsx
+│   │   │   └── LivraisonStatusBadge.jsx
+│   │   │
+│   │   └── livreur/
+│   │       ├── LivreurForm.jsx
+│   │       └── LivreurTable.jsx
+│   │
+│   ├── pages/
+│   │   ├── auth/
+│   │   │   ├── Login.jsx
+│   │   │   └── Register.jsx
+│   │   │
+│   │   ├── admin/
+│   │   │   ├── Dashboard.jsx
+│   │   │   ├── Livraisons.jsx
+│   │   │   ├── CreateLivraison.jsx
+│   │   │   ├── EditLivraison.jsx
+│   │   │   ├── LivraisonDetail.jsx
+│   │   │   ├── Today.jsx
+│   │   │   ├── ByDate.jsx
+│   │   │   ├── Historique.jsx
+│   │   │   └── GestionLivreur.jsx
+│   │   │
+│   │   ├── livreur/
+│   │   │   ├── MesLivraisons.jsx
+│   │   │   ├── LivraisonLivreurDetail.jsx
+│   │   │   └── UpdateStatut.jsx
+│   │   │
+│   │   └── NotFound.jsx
+│   │
+│   ├── routes/
+│   │   ├── AppRoutes.jsx
+│   │   ├── PrivateRoute.jsx
+│   │   └── RoleRoute.jsx
+│   │
+│   ├── context/
+│   │   ├── AuthContext.jsx
+│   │   ├── ThemeContext.jsx
+│   │   └── LanguageContext.jsx
+│   │
+│   ├── hooks/
+│   │   ├── useAuth.js
+│   │   ├── useTheme.js
+│   │   ├── useLanguage.js
+│   │   └── useLivraisons.js
+│   │
+│   ├── i18n/
+│   │   ├── auth.translations.js
+│   │   ├── common.translations.js
+│   │   ├── admin.translations.js
+│   │   ├── livraison.translations.js
+│   │   └── livreur.translations.js
+│   │
+│   ├── styles/
+│   │   ├── variables.css
+│   │   ├── global.css
+│   │   ├── components.css
+│   │   ├── auth.css
+│   │   ├── layout.css
+│   │   ├── admin.css
+│   │   ├── livraison.css
+│   │   └── livreur.css
+│   │
+│   ├── utils/
+│   │   ├── authValidators.js
+│   │   ├── formatDate.js
+│   │   ├── formatStatus.js
+│   │   └── validators.js
+│   │
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── index.css
+│
+├── .env
+├── package.json
+└── vite.config.js
