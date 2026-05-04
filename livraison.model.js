@@ -29,7 +29,58 @@ const createLivraison = (data, callback) => {
 // GET ALL
 // =======================
 const getAllLivraisons = (callback) => {
-  db.query("SELECT * FROM livraison", callback);
+  db.query(
+    `
+    SELECT 
+      l.idlivraison,
+      l.nomLivraison,
+      l.destination,
+      l.poids,
+      l.priorite,
+      l.typeVehicule,
+      l.statut,
+      l.dateCreation,
+      l.datePrevueLivraison,
+      l.description,
+      l.idLivreur,
+
+      GROUP_CONCAT(
+        CONCAT(p.nom, ' x', ll.quantite)
+        SEPARATOR ', '
+      ) AS produits,
+
+      COALESCE(SUM(ll.quantite), 0) AS quantite,
+
+      CONCAT(u.nom, ' ', u.prenom) AS nomLivreur
+
+    FROM livraison l
+
+    LEFT JOIN ligne_livraison ll 
+      ON l.idlivraison = ll.idLivraison
+
+    LEFT JOIN produit p 
+      ON ll.idProduit = p.idProduit
+
+    LEFT JOIN utilisateur u
+      ON l.idLivreur = u.idutilisateur
+
+    GROUP BY 
+      l.idlivraison,
+      l.nomLivraison,
+      l.destination,
+      l.poids,
+      l.priorite,
+      l.typeVehicule,
+      l.statut,
+      l.dateCreation,
+      l.datePrevueLivraison,
+      l.description,
+      l.idLivreur
+
+    ORDER BY l.idlivraison DESC
+    `,
+    callback
+  );
 };
 
 // =======================
@@ -48,7 +99,8 @@ const updateLivraison = (id, data, callback) => {
     SET nomLivraison = ?, 
         destination = ?, 
         poids = ?, 
-        priorite = ?, 
+        priorite = ?,
+        statut = ?, 
         description = ?, 
         datePrevueLivraison = ?
     WHERE idlivraison = ?
@@ -59,6 +111,7 @@ const updateLivraison = (id, data, callback) => {
     data.destination,
     data.poids,
     data.priorite,
+    data.statut,
     data.description,
     data.datePrevueLivraison,
     id
@@ -147,10 +200,58 @@ const getLivraisonsByDate = (date, callback) => {
 // =======================
 const getHistoriqueLivraisons = (callback) => {
   const sql = `
-    SELECT *
-    FROM livraison
-    WHERE statut = 'livre'
-    ORDER BY dateHeureLivraison DESC
+SELECT 
+  l.idlivraison AS idLivraison,
+  l.nomLivraison,
+  l.destination,
+  l.poids,
+  l.priorite,
+  l.typeVehicule,
+  l.statut,
+  l.datePrevueLivraison,
+  l.dateHeureLivraison,
+  l.idLivreur,
+  l.description,
+
+  u.nom AS livreurNom,
+  u.prenom AS livreurPrenom,
+
+  GROUP_CONCAT(
+    CONCAT(p.nom, ' x', ll.quantite)
+    ORDER BY p.nom
+    SEPARATOR ', '
+  ) AS produits,
+
+  COALESCE(SUM(ll.quantite), 0) AS quantite
+
+FROM livraison l
+LEFT JOIN utilisateur u
+  ON u.idutilisateur = l.idLivreur
+
+LEFT JOIN ligne_livraison ll
+  ON ll.idLivraison = l.idlivraison
+
+LEFT JOIN produit p
+  ON p.idProduit = ll.idProduit
+
+WHERE l.statut = 'livre'
+
+GROUP BY 
+  l.idlivraison,
+  l.nomLivraison,
+  l.destination,
+  l.poids,
+  l.priorite,
+  l.typeVehicule,
+  l.statut,
+  l.datePrevueLivraison,
+  l.dateHeureLivraison,
+  l.idLivreur,
+  l.description,
+  u.nom,
+  u.prenom
+
+ORDER BY l.dateHeureLivraison DESC;
   `;
 
   db.query(sql, callback);

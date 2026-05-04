@@ -342,7 +342,6 @@ const getLivraisonsByDate = (req, res, next) => {
 const getHistoriqueLivraisons = (req, res, next) => {
   const user = req.user;
 
-  // 🟢 ADMIN → rehetra
   if (user.role === "admin") {
     return livraisonService.getHistoriqueLivraisons((err, data) => {
       if (err) return next(err);
