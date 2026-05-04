@@ -1,15 +1,15 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import Icon from "../auth/Icon";
 import { useAuth } from "../../hooks/useAuth";
 import { useLanguage } from "../../hooks/useLanguage";
 import { useTheme } from "../../hooks/useTheme";
 
-function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
-    
+function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) { 
   const { user, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [panel, setPanel] = useState(null);
@@ -43,10 +43,35 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
 
   console.log("USER SIDEBAR:", user);
 
-  function handleLogout() {
-    logout();
-    setMenuOpen(false);
-  }
+    function handleLogout() {
+      try {
+        if (typeof logout === "function") {
+          logout();
+        }
+
+        localStorage.removeItem("token");
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        localStorage.removeItem("authUser");
+
+        sessionStorage.removeItem("token");
+        sessionStorage.removeItem("authToken");
+        sessionStorage.removeItem("user");
+        sessionStorage.removeItem("authUser");
+
+        setMenuOpen(false);
+        setPanel(null);
+
+        if (setMobileOpen) {
+          setMobileOpen(false);
+        }
+
+        navigate("/login", { replace: true });
+      } catch (error) {
+        console.log("LOGOUT ERROR:", error);
+        navigate("/login", { replace: true });
+      }
+    }
 
   return (
     <>
