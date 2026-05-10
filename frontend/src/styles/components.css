@@ -1,0 +1,134 @@
+.priority-delivery-card {
+  overflow: hidden;
+}
+
+.priority-delivery-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-title.no-border {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.priority-delivery-header p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.priority-refresh-button {
+  flex: 0 0 auto;
+}
+
+.priority-delivery-state,
+.priority-delivery-empty {
+  padding: 18px;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.priority-delivery-state.error {
+  color: #ef4444;
+}
+
+.priority-delivery-empty {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 130px;
+  text-align: center;
+}
+
+.priority-delivery-empty svg {
+  color: var(--primary);
+}
+
+.priority-delivery-content {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.priority-delivery-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.priority-delivery-main strong {
+  display: block;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.priority-delivery-main span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.priority-delivery-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.priority-delivery-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.priority-delivery-line:last-child {
+  border-bottom: 0;
+}
+
+.priority-delivery-line span {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.priority-delivery-line strong {
+  color: var(--text);
+  font-weight: 900;
+  text-align: right;
+}
+
+.priority-view-button {
+  justify-content: center;
+  width: 100%;
+}
+
+.dashboard-side-column {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 760px) {
+  .priority-delivery-header,
+  .priority-delivery-line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .priority-refresh-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .priority-delivery-line strong {
+    text-align: left;
+  }
+}

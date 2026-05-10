@@ -1,0 +1,126 @@
+const historiqueLivreurTranslations = {
+  fr: {
+    pageTitle: "Historique des livraisons",
+    pageSubtitle:
+      "Consultez toutes les livraisons déjà terminées ou livrées.",
+    refresh: "Actualiser",
+    lastUpdated: "Dernière mise à jour",
+
+    totalDelivered: "Total livrées",
+    deliveredToday: "Aujourd’hui",
+    deliveredThisWeek: "Cette semaine",
+    deliveredThisMonth: "Ce mois",
+
+    searchPlaceholder: "Rechercher par livraison, destination, produit...",
+    all: "Toutes",
+    today: "Aujourd’hui",
+    week: "Cette semaine",
+    month: "Ce mois",
+
+    id: "ID",
+    deliveryName: "Livraison",
+    destination: "Destination",
+    products: "Produits",
+    quantity: "Quantité",
+    status: "Statut",
+    priority: "Priorité",
+    date: "Date",
+    vehicleType: "Véhicule",
+    description: "Description",
+    weight: "Poids",
+    delivered: "Livré",
+    action: "Action",
+    view: "Voir",
+    detailsTitle: "Détail de la livraison",
+    close: "Fermer",
+
+    loading: "Chargement de l’historique...",
+    loadError: "Impossible de charger l’historique.",
+    empty: "Aucune livraison livrée dans l’historique.",
+    unknown: "Non renseigné",
+  },
+
+  mg: {
+    pageTitle: "Historique livraison",
+    pageSubtitle:
+      "Jereo eto ireo livraison efa vita na efa voatitra.",
+    refresh: "Havaozy",
+    lastUpdated: "Fanavaozana farany",
+
+    totalDelivered: "Livraison vita rehetra",
+    deliveredToday: "Androany",
+    deliveredThisWeek: "Ity herinandro ity",
+    deliveredThisMonth: "Ity volana ity",
+
+    searchPlaceholder: "Hikaroka livraison, toerana aleha, produit...",
+    all: "Rehetra",
+    today: "Androany",
+    week: "Ity herinandro ity",
+    month: "Ity volana ity",
+
+    id: "ID",
+    deliveryName: "Livraison",
+    destination: "Toerana aleha",
+    products: "Produits",
+    quantity: "Quantité",
+    status: "Statut",
+    priority: "Priorité",
+    date: "Daty",
+    vehicleType: "Fiara",
+    description: "Fanamarihana",
+    weight: "Lanja",
+    delivered: "Vita",
+    action: "Action",
+    view: "Hijery",
+    detailsTitle: "Détail livraison",
+    close: "Hidina",
+
+    loading: "Maka historique...",
+    loadError: "Tsy afaka naka historique.",
+    empty: "Tsy mbola misy livraison vita ao amin’ny historique.",
+    unknown: "Tsy voafaritra",
+  },
+
+  en: {
+    pageTitle: "Delivery history",
+    pageSubtitle:
+      "View all completed or delivered deliveries.",
+    refresh: "Refresh",
+    lastUpdated: "Last updated",
+
+    totalDelivered: "Total delivered",
+    deliveredToday: "Today",
+    deliveredThisWeek: "This week",
+    deliveredThisMonth: "This month",
+
+    searchPlaceholder: "Search by delivery, destination, product...",
+    all: "All",
+    today: "Today",
+    week: "This week",
+    month: "This month",
+
+    id: "ID",
+    deliveryName: "Delivery",
+    destination: "Destination",
+    products: "Products",
+    quantity: "Quantity",
+    status: "Status",
+    priority: "Priority",
+    date: "Date",
+    vehicleType: "Vehicle",
+    description: "Description",
+    weight: "Weight",
+    delivered: "Delivered",
+    action: "Action",
+    view: "View",
+    detailsTitle: "Delivery details",
+    close: "Close",
+
+    loading: "Loading history...",
+    loadError: "Unable to load history.",
+    empty: "No delivered delivery in history.",
+    unknown: "Unknown",
+  },
+};
+
+export default historiqueLivreurTranslations;
