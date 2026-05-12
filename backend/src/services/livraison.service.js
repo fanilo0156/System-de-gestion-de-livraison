@@ -15,18 +15,6 @@ const { choixTransport } = require("./transport.service");
 
 const db = require("../config/db");
 
-// =======================
-// REGLES METIER CAPACITE LIVREUR
-// =======================
-// 1 livreur peut avoir au maximum 3 livraisons actives.
-// Active = en_attente + en_cours.
-// Mais il ne peut avoir qu'une seule livraison en_cours à la fois.
-const MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR = 3;
-const MAX_EN_COURS_PAR_LIVREUR = 1;
-
-// =======================
-// LOGS DEV
-// =======================
 const isDevelopment = () => process.env.NODE_ENV !== "production";
 
 const devLog = (tag, message, data) => {
@@ -40,53 +28,11 @@ const devLog = (tag, message, data) => {
 };
 
 // =======================
-// ERREUR METIER
-// =======================
-const creerErreurMetier = (message, statusCode = 400) => {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-};
-
-// =======================
-// METTRE A JOUR DISPONIBILITE LIVREUR
-// =======================
-// disponible = 1 raha mbola latsaky ny 3 ny livraisons actives.
-// disponible = 0 raha efa feno 3.
-const mettreAJourDisponibiliteLivreur = (idLivreur, callback) => {
-  if (!livraisonModel.countActiveLivraisonsByLivreur) {
-    return callback(
-      creerErreurMetier(
-        "Méthode countActiveLivraisonsByLivreur manquante dans livraison.model.js",
-        500
-      )
-    );
-  }
-
-  livraisonModel.countActiveLivraisonsByLivreur(idLivreur, (err, total) => {
-    if (err) return callback(err);
-
-    const disponible =
-      total < MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR ? 1 : 0;
-
-    userModel.setDisponible(idLivreur, disponible, (errUpdate) => {
-      if (errUpdate) return callback(errUpdate);
-
-      callback(null, {
-        totalActive: total,
-        maxActive: MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR,
-        disponible,
-      });
-    });
-  });
-};
-
-// =======================
 // CALCUL POIDS TOTAL AVEC HASHTABLE
 // =======================
 const calculateTotalPoids = (produits, callback) => {
   if (!Array.isArray(produits) || produits.length === 0) {
-    return callback(creerErreurMetier("Au moins un produit requis"));
+    return callback(new Error("Au moins un produit requis"));
   }
 
   const ids = [
@@ -98,7 +44,7 @@ const calculateTotalPoids = (produits, callback) => {
   ];
 
   if (ids.length === 0) {
-    return callback(creerErreurMetier("Aucun idProduit valide"));
+    return callback(new Error("Aucun idProduit valide"));
   }
 
   const sql = `
@@ -142,7 +88,7 @@ const calculateTotalPoids = (produits, callback) => {
 
     if (produitsIntrouvables.length > 0) {
       return callback(
-        creerErreurMetier(
+        new Error(
           `Produit introuvable: ${produitsIntrouvables.join(", ")}`
         )
       );
@@ -189,7 +135,6 @@ const createLivraison = (data, callback) => {
 
       const idLivraison = result.insertId;
       let completed = 0;
-      let alreadyReturned = false;
 
       data.produits.forEach((prod) => {
         ligneModel.createLigne(
@@ -199,17 +144,11 @@ const createLivraison = (data, callback) => {
             quantite: prod.quantite,
           },
           (errLine) => {
-            if (alreadyReturned) return;
-
-            if (errLine) {
-              alreadyReturned = true;
-              return callback(errLine);
-            }
+            if (errLine) return callback(errLine);
 
             completed++;
 
             if (completed === data.produits.length) {
-              alreadyReturned = true;
               return callback(null, result);
             }
           }
@@ -220,66 +159,8 @@ const createLivraison = (data, callback) => {
 };
 
 // =======================
-// ASSIGN LIVREUR AVEC CAPACITE
+// UPDATE STATUT
 // =======================
-// Règle:
-// - max 3 livraisons actives par livreur
-// - active = en_attente + en_cours
-// - rehefa mahatratra 3 izy dia lasa indisponible
-const assignLivreur = (id, idLivreur, callback) => {
-  if (!livraisonModel.countActiveLivraisonsByLivreur) {
-    return callback(
-      creerErreurMetier(
-        "Méthode countActiveLivraisonsByLivreur manquante dans livraison.model.js",
-        500
-      )
-    );
-  }
-
-  livraisonModel.countActiveLivraisonsByLivreur(
-    idLivreur,
-    (errCount, totalActive) => {
-      if (errCount) return callback(errCount);
-
-      if (totalActive >= MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR) {
-        return callback(
-          creerErreurMetier(
-            "Ce livreur a déjà atteint le nombre maximum de livraisons actives."
-          )
-        );
-      }
-
-      livraisonModel.assignLivreur(id, idLivreur, (errAssign, result) => {
-        if (errAssign) return callback(errAssign);
-
-        mettreAJourDisponibiliteLivreur(
-          idLivreur,
-          (errDisponibilite, info) => {
-            if (errDisponibilite) return callback(errDisponibilite);
-
-            return callback(null, {
-              result,
-              capacite: {
-                avantAssignation: totalActive,
-                apresAssignation: info.totalActive,
-                maxActive: MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR,
-                disponible: info.disponible,
-              },
-            });
-          }
-        );
-      });
-    }
-  );
-};
-
-// =======================
-// UPDATE STATUT AVEC REGLE 1 EN_COURS MAX
-// =======================
-// Règle:
-// - un livreur ne peut avoir qu'une seule livraison en_cours.
-// - il peut avoir 3 livraisons actives maximum.
-// - rehefa livré ny livraison iray dia havaozina ny disponibilité.
 const updateStatut = (id, statut, callback) => {
   livraisonModel.getLivraisonById(id, (err, results) => {
     if (err) return callback(err);
@@ -287,66 +168,43 @@ const updateStatut = (id, statut, callback) => {
     const livraison = results[0];
 
     if (!livraison) {
-      return callback(creerErreurMetier("Livraison introuvable", 404));
+      return callback(new Error("Livraison introuvable"));
     }
 
     if (!livraison.idLivreur) {
-      return callback(creerErreurMetier("Livraison tsy mbola assignée"));
+      return callback(new Error("Livraison tsy mbola assignée"));
     }
 
-    const continuerUpdate = () => {
-      livraisonModel.updateStatut(id, statut, (errUpdate, result) => {
-        if (errUpdate) return callback(errUpdate);
+    livraisonModel.updateStatut(id, statut, (errUpdate, result) => {
+      if (errUpdate) return callback(errUpdate);
 
-        mettreAJourDisponibiliteLivreur(
+      if (statut === "livre") {
+        livraisonModel.countRemainingLivraisons(
           livraison.idLivreur,
-          (errDisponibilite, info) => {
-            if (errDisponibilite) return callback(errDisponibilite);
+          (errCount, hasRemaining) => {
+            if (errCount) return callback(errCount);
 
-            return callback(null, {
-              result,
-              capacite: {
-                totalActive: info.totalActive,
-                maxActive: MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR,
-                disponible: info.disponible,
-              },
-            });
+            if (!hasRemaining) {
+              userModel.setDisponible(livraison.idLivreur, 1, () => {});
+            } else {
+              userModel.setDisponible(livraison.idLivreur, 0, () => {});
+            }
+
+            return callback(null, result);
           }
         );
-      });
-    };
-
-    if (statut === "en_cours") {
-      if (!livraisonModel.countEnCoursLivraisonsByLivreur) {
-        return callback(
-          creerErreurMetier(
-            "Méthode countEnCoursLivraisonsByLivreur manquante dans livraison.model.js",
-            500
-          )
-        );
+      } else {
+        return callback(null, result);
       }
-
-      return livraisonModel.countEnCoursLivraisonsByLivreur(
-        livraison.idLivreur,
-        id,
-        (errCount, totalEnCours) => {
-          if (errCount) return callback(errCount);
-
-          if (totalEnCours >= MAX_EN_COURS_PAR_LIVREUR) {
-            return callback(
-              creerErreurMetier(
-                "Ce livreur a déjà une livraison en cours. Il doit la terminer avant d’en commencer une autre."
-              )
-            );
-          }
-
-          continuerUpdate();
-        }
-      );
-    }
-
-    continuerUpdate();
+    });
   });
+};
+
+// =======================
+// ASSIGN LIVREUR
+// =======================
+const assignLivreur = (id, idLivreur, callback) => {
+  livraisonModel.assignLivreur(id, idLivreur, callback);
 };
 
 // =======================
@@ -359,10 +217,7 @@ const getNextLivraison = (options, callback) => {
 
   if (!livraisonModel.getActiveLivraisons) {
     return callback(
-      creerErreurMetier(
-        "Méthode getActiveLivraisons manquante dans livraison.model.js",
-        500
-      )
+      new Error("Méthode getActiveLivraisons manquante dans livraison.model.js")
     );
   }
 
@@ -476,18 +331,13 @@ module.exports = {
   createLivraison,
   updateStatut,
   assignLivreur,
-
   getNextLivraison,
   getHistoriqueLivraisons,
   getStatsLivraisons,
   getTodayLivraisons,
   getLivraisonsByDate,
-  getHistoriqueByLivreur,
-
   calculPoidsProduits,
   calculateTotalPoids,
+  getHistoriqueByLivreur,
   searchLivraisonsByTrie,
-
-  MAX_ACTIVE_LIVRAISONS_PAR_LIVREUR,
-  MAX_EN_COURS_PAR_LIVREUR,
 };

@@ -7,23 +7,69 @@ const userModel = require("./utilisateur.model");
 const createLivraison = (data, callback) => {
   const sql = `
     INSERT INTO livraison 
-    (nomLivraison, destination, poids, priorite,  typeVehicule, statut, score, datePrevueLivraison, description, idAdmin)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (
+      nomLivraison,
+      destination,
+      poids,
+      priorite,
+      typeVehicule,
+      statut,
+      score,
+      datePrevueLivraison,
+      description,
+      idAdmin,
+      idNoeudDestination
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
-  db.query(sql, [
-    data.nomLivraison,
-    data.destination,
-    data.poids,
-    data.priorite,
-    data.typeVehicule,
-    data.statut || "en_attente",
-    data.score,
-    data.datePrevueLivraison,
-    data.description || null,
-    data.idAdmin
-  ], callback);
+  db.query(
+    sql,
+    [
+      data.nomLivraison,
+      data.destination,
+      data.poids,
+      data.priorite,
+      data.typeVehicule,
+      data.statut || "en_attente",
+      data.score,
+      data.datePrevueLivraison,
+      data.description || null,
+      data.idAdmin,
+      data.idNoeudDestination || null,
+    ],
+    callback
+  );
 };
+
+// =======================
+// SELECT COMMUN AVEC ZONE DESTINATION
+// =======================
+const livraisonSelectWithZone = `
+  l.idlivraison,
+  l.nomLivraison,
+  l.destination,
+  l.poids,
+  l.priorite,
+  l.typeVehicule,
+  l.statut,
+  l.dateCreation,
+  l.dateHeureLivraison,
+  l.idAdmin,
+  l.idLivreur,
+  l.score,
+  l.scoreFinal,
+  l.distanceEstimee,
+  l.dureeEstimee,
+  l.coutRetard,
+  l.datePrevueLivraison,
+  l.description,
+  l.idNoeudDestination,
+  l.idItineraire,
+  z.nomZone AS nomZoneDestination,
+  z.latitude AS latitudeDestination,
+  z.longitude AS longitudeDestination
+`;
 
 // =======================
 // GET ALL
@@ -32,17 +78,7 @@ const getAllLivraisons = (callback) => {
   db.query(
     `
     SELECT 
-      l.idlivraison,
-      l.nomLivraison,
-      l.destination,
-      l.poids,
-      l.priorite,
-      l.typeVehicule,
-      l.statut,
-      l.dateCreation,
-      l.datePrevueLivraison,
-      l.description,
-      l.idLivreur,
+      ${livraisonSelectWithZone},
 
       GROUP_CONCAT(
         CONCAT(p.nom, ' x', ll.quantite)
@@ -54,6 +90,9 @@ const getAllLivraisons = (callback) => {
       CONCAT(u.nom, ' ', u.prenom) AS nomLivreur
 
     FROM livraison l
+
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
 
     LEFT JOIN ligne_livraison ll 
       ON l.idlivraison = ll.idLivraison
@@ -73,9 +112,23 @@ const getAllLivraisons = (callback) => {
       l.typeVehicule,
       l.statut,
       l.dateCreation,
+      l.dateHeureLivraison,
+      l.idAdmin,
+      l.idLivreur,
+      l.score,
+      l.scoreFinal,
+      l.distanceEstimee,
+      l.dureeEstimee,
+      l.coutRetard,
       l.datePrevueLivraison,
       l.description,
-      l.idLivreur
+      l.idNoeudDestination,
+      l.idItineraire,
+      z.nomZone,
+      z.latitude,
+      z.longitude,
+      u.nom,
+      u.prenom
 
     ORDER BY l.idlivraison DESC
     `,
@@ -87,7 +140,16 @@ const getAllLivraisons = (callback) => {
 // GET BY ID
 // =======================
 const getLivraisonById = (id, callback) => {
-  db.query("SELECT * FROM livraison WHERE idlivraison = ?", [id], callback);
+  const sql = `
+    SELECT
+      ${livraisonSelectWithZone}
+    FROM livraison l
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+    WHERE l.idlivraison = ?
+  `;
+
+  db.query(sql, [id], callback);
 };
 
 // =======================
@@ -102,20 +164,26 @@ const updateLivraison = (id, data, callback) => {
         priorite = ?,
         statut = ?, 
         description = ?, 
-        datePrevueLivraison = ?
+        datePrevueLivraison = ?,
+        idNoeudDestination = COALESCE(?, idNoeudDestination)
     WHERE idlivraison = ?
   `;
 
-  db.query(sql, [
-    data.nomLivraison,
-    data.destination,
-    data.poids,
-    data.priorite,
-    data.statut,
-    data.description,
-    data.datePrevueLivraison,
-    id
-  ], callback);
+  db.query(
+    sql,
+    [
+      data.nomLivraison,
+      data.destination,
+      data.poids,
+      data.priorite,
+      data.statut,
+      data.description,
+      data.datePrevueLivraison,
+      data.idNoeudDestination ?? null,
+      id,
+    ],
+    callback
+  );
 };
 
 // =======================
@@ -151,16 +219,19 @@ const updateStatut = (id, statut, callback) => {
   db.query(sql, [statut, statut, id], callback);
 };
 
-
 // =======================
 // LIVRAISONS TODAY
 // =======================
 const getTodayLivraisons = (callback) => {
   const sql = `
-    SELECT * FROM livraison
-    WHERE DATE(datePrevueLivraison) = CURDATE()
-    AND statut = 'en_attente'
-    ORDER BY datePrevueLivraison ASC
+    SELECT
+      ${livraisonSelectWithZone}
+    FROM livraison l
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+    WHERE DATE(l.datePrevueLivraison) = CURDATE()
+    AND l.statut = 'en_attente'
+    ORDER BY l.datePrevueLivraison ASC
   `;
 
   db.query(sql, callback);
@@ -171,9 +242,13 @@ const getTodayLivraisons = (callback) => {
 // =======================
 const getLivraisonsByDate = (date, callback) => {
   const sql = `
-    SELECT * FROM livraison
-    WHERE DATE(datePrevueLivraison) = ?
-    ORDER BY datePrevueLivraison ASC
+    SELECT
+      ${livraisonSelectWithZone}
+    FROM livraison l
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+    WHERE DATE(l.datePrevueLivraison) = ?
+    ORDER BY l.datePrevueLivraison ASC
   `;
 
   db.query(sql, [date], callback);
@@ -196,6 +271,10 @@ SELECT
   l.dateHeureLivraison,
   l.idLivreur,
   l.description,
+  l.idNoeudDestination,
+  z.nomZone AS nomZoneDestination,
+  z.latitude AS latitudeDestination,
+  z.longitude AS longitudeDestination,
 
   u.nom AS livreurNom,
   u.prenom AS livreurPrenom,
@@ -209,6 +288,9 @@ SELECT
   COALESCE(SUM(ll.quantite), 0) AS quantite
 
 FROM livraison l
+LEFT JOIN zone z
+  ON z.idZone = l.idNoeudDestination
+
 LEFT JOIN utilisateur u
   ON u.idutilisateur = l.idLivreur
 
@@ -232,6 +314,10 @@ GROUP BY
   l.dateHeureLivraison,
   l.idLivreur,
   l.description,
+  l.idNoeudDestination,
+  z.nomZone,
+  z.latitude,
+  z.longitude,
   u.nom,
   u.prenom
 
@@ -281,20 +367,7 @@ const getLivraisonsByLivreur = (idLivreur, callback) => {
   db.query(
     `
     SELECT 
-      l.idlivraison,
-      l.destination,
-      l.poids,
-      l.priorite,
-      l.typeVehicule,
-      l.statut,
-      l.dateCreation,
-      l.dateHeureLivraison,
-      l.idAdmin,
-      l.idLivreur,
-      l.score,
-      l.datePrevueLivraison,
-      l.nomLivraison,
-      l.description,
+      ${livraisonSelectWithZone},
 
       COALESCE(
         GROUP_CONCAT(
@@ -323,6 +396,9 @@ const getLivraisonsByLivreur = (idLivreur, callback) => {
 
     FROM livraison l
 
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+
     LEFT JOIN ligne_livraison ll 
       ON l.idlivraison = ll.idLivraison
 
@@ -346,9 +422,18 @@ const getLivraisonsByLivreur = (idLivreur, callback) => {
       l.idAdmin,
       l.idLivreur,
       l.score,
+      l.scoreFinal,
+      l.distanceEstimee,
+      l.dureeEstimee,
+      l.coutRetard,
       l.datePrevueLivraison,
       l.nomLivraison,
       l.description,
+      l.idNoeudDestination,
+      l.idItineraire,
+      z.nomZone,
+      z.latitude,
+      z.longitude,
       u.nom,
       u.prenom
 
@@ -375,10 +460,8 @@ const checkLivreurDisponibilite = (idLivreur, callback) => {
     const total = result[0].total;
 
     if (total === 0) {
-      // dispo
       userModel.setDisponible(idLivreur, true, callback);
     } else {
-      // mbola busy
       userModel.setDisponible(idLivreur, false, callback);
     }
   });
@@ -401,11 +484,14 @@ const countRemainingLivraisons = (idLivreur, callback) => {
 
 const getHistoriqueByLivreur = (idLivreur, callback) => {
   const sql = `
-    SELECT *
-    FROM livraison
-    WHERE statut = 'livre'
-    AND idLivreur = ?
-    ORDER BY dateHeureLivraison DESC
+    SELECT
+      ${livraisonSelectWithZone}
+    FROM livraison l
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+    WHERE l.statut = 'livre'
+    AND l.idLivreur = ?
+    ORDER BY l.dateHeureLivraison DESC
   `;
 
   db.query(sql, [idLivreur], callback);
@@ -418,23 +504,25 @@ const getHistoriqueByLivreur = (idLivreur, callback) => {
 // =======================
 const getActiveLivraisons = (idLivreur, callback) => {
   let sql = `
-    SELECT *
-    FROM livraison
-    WHERE statut IN ('en_attente', 'en_cours')
+    SELECT
+      ${livraisonSelectWithZone}
+    FROM livraison l
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+    WHERE l.statut IN ('en_attente', 'en_cours')
   `;
 
   const params = [];
 
   if (idLivreur) {
-    sql += ` AND idLivreur = ?`;
+    sql += ` AND l.idLivreur = ?`;
     params.push(idLivreur);
   }
 
-  sql += ` ORDER BY idlivraison DESC`;
+  sql += ` ORDER BY l.idlivraison DESC`;
 
   db.query(sql, params, callback);
 };
-
 
 // =======================
 // COUNT LIVRAISONS ACTIVES PAR LIVREUR
@@ -485,6 +573,100 @@ const countEnCoursLivraisonsByLivreur = (
   });
 };
 
+// =======================
+// LIVRAISONS ACTIVES LIVREUR POUR TRAJECTOIRE
+// Utilisé par Dijkstra / organisation trajectoire
+// =======================
+const getLivraisonsTrajectoireByLivreur = (idLivreur, callback) => {
+  const sql = `
+    SELECT
+      l.idlivraison,
+      l.destination,
+      l.poids,
+      l.priorite,
+      l.typeVehicule,
+      l.statut,
+      l.dateCreation,
+      l.dateHeureLivraison,
+      l.idAdmin,
+      l.idLivreur,
+      l.score,
+      l.scoreFinal,
+      l.distanceEstimee,
+      l.dureeEstimee,
+      l.coutRetard,
+      l.datePrevueLivraison,
+      l.nomLivraison,
+      l.description,
+      l.idNoeudDestination,
+      l.idItineraire,
+
+      z.nomZone AS nomZoneDestination,
+      z.latitude AS latitudeDestination,
+      z.longitude AS longitudeDestination,
+
+      COALESCE(
+        GROUP_CONCAT(
+          CONCAT(p.nom, ' x', ll.quantite)
+          SEPARATOR ', '
+        ),
+        ''
+      ) AS produits,
+
+      COALESCE(SUM(ll.quantite), 0) AS quantite,
+
+      COALESCE(CONCAT(u.nom, ' ', u.prenom), '') AS nomLivreur
+
+    FROM livraison l
+
+    LEFT JOIN zone z
+      ON z.idZone = l.idNoeudDestination
+
+    LEFT JOIN ligne_livraison ll
+      ON l.idlivraison = ll.idLivraison
+
+    LEFT JOIN produit p
+      ON ll.idProduit = p.idProduit
+
+    LEFT JOIN utilisateur u
+      ON l.idLivreur = u.idutilisateur
+
+    WHERE l.idLivreur = ?
+    AND l.statut IN ('en_attente', 'en_cours')
+
+    GROUP BY
+      l.idlivraison,
+      l.destination,
+      l.poids,
+      l.priorite,
+      l.typeVehicule,
+      l.statut,
+      l.dateCreation,
+      l.dateHeureLivraison,
+      l.idAdmin,
+      l.idLivreur,
+      l.score,
+      l.scoreFinal,
+      l.distanceEstimee,
+      l.dureeEstimee,
+      l.coutRetard,
+      l.datePrevueLivraison,
+      l.nomLivraison,
+      l.description,
+      l.idNoeudDestination,
+      l.idItineraire,
+      z.nomZone,
+      z.latitude,
+      z.longitude,
+      u.nom,
+      u.prenom
+
+    ORDER BY l.datePrevueLivraison ASC, l.priorite DESC
+  `;
+
+  db.query(sql, [idLivreur], callback);
+};
+
 module.exports = {
   createLivraison,
   getAllLivraisons,
@@ -505,4 +687,5 @@ module.exports = {
   getActiveLivraisons,
   countActiveLivraisonsByLivreur,
   countEnCoursLivraisonsByLivreur,
+  getLivraisonsTrajectoireByLivreur
 };

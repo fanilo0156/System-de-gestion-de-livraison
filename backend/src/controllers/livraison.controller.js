@@ -1,7 +1,92 @@
+const db = require("../config/db");
+
 const livraisonModel = require("../models/livraison.model");
 const livraisonService = require("../services/livraison.service");
-const userModel = require("../models/utilisateur.model");
+const trajectoireService = require("../services/trajectoire.service");
+const routeService = require("../services/route.service");
 
+// =======================
+// GET USER ID
+// =======================
+const getUserId = (user) => {
+  return (
+    user?.idutilisateur ||
+    user?.idUtilisateur ||
+    user?.id_user ||
+    user?.id ||
+    user?.userId ||
+    user?.idLivreur
+  );
+};
+
+// =======================
+// FORMAT DATE
+// =======================
+const formatDate = (date) => {
+  if (!date) return null;
+
+  const d = new Date(date);
+
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
+
+  return d.toLocaleDateString("fr-CA");
+};
+
+// =======================
+// ENRICHIR LIVRAISON AVEC INFOS ITINÉRAIRE
+// =======================
+// routeUrl: OpenStreetMap search avec destination
+// routeDirectionsUrl: OpenStreetMap directions si coordonnées existent
+const enrichLivraisonAvecItineraire = (livraison) => {
+  if (!livraison) return livraison;
+
+  const latitudeDestination =
+    livraison.latitudeDestination ??
+    livraison.latitude_destination ??
+    livraison.latDestination ??
+    livraison.lat_destination ??
+    null;
+
+  const longitudeDestination =
+    livraison.longitudeDestination ??
+    livraison.longitude_destination ??
+    livraison.lngDestination ??
+    livraison.lng_destination ??
+    null;
+
+  const hasCoordinates =
+    latitudeDestination !== null &&
+    latitudeDestination !== undefined &&
+    latitudeDestination !== "" &&
+    longitudeDestination !== null &&
+    longitudeDestination !== undefined &&
+    longitudeDestination !== "";
+
+  const routeUrl = livraison.destination
+    ? routeService.buildOpenStreetMapUrl(livraison.destination)
+    : "";
+
+  const routeDirectionsUrl = hasCoordinates
+    ? routeService.buildOpenStreetMapDirectionsUrl(
+        latitudeDestination,
+        longitudeDestination
+      )
+    : "";
+
+  return {
+    ...livraison,
+    routeUrl,
+    routeDirectionsUrl,
+    latitudeDestination,
+    longitudeDestination,
+  };
+};
+
+const enrichListeLivraisonsAvecItineraire = (livraisons) => {
+  return (livraisons || []).map(enrichLivraisonAvecItineraire);
+};
 
 // =======================
 // CREATE LIVRAISON (ADMIN + PRODUITS)
@@ -10,10 +95,9 @@ const createLivraison = (req, res, next) => {
   try {
     const user = req.user;
 
-    // 🔐 Admin seulement
     if (user.role !== "admin") {
       return res.status(403).json({
-        message: "Admin seulement"
+        message: "Admin seulement",
       });
     }
 
@@ -24,33 +108,33 @@ const createLivraison = (req, res, next) => {
       priorite,
       datePrevueLivraison,
       description,
-      produits
+      produits,
+      idNoeudDestination,
+      idItineraire,
     } = req.body;
 
-    // VALIDATION CHAMPS
     if (!nomLivraison || !destination || !datePrevueLivraison) {
       return res.status(400).json({
-        message: "nomLivraison, destination et date obligatoires"
+        message: "nomLivraison, destination et date obligatoires",
       });
     }
 
-    //VALIDATION PRODUITS
     if (!Array.isArray(produits) || produits.length === 0) {
       return res.status(400).json({
-        message: "Au moins un produit requis"
+        message: "Au moins un produit requis",
       });
     }
 
-    for (let p of produits) {
+    for (const p of produits) {
       if (!p.idProduit || !p.quantite) {
         return res.status(400).json({
-          message: "Produit invalide (idProduit + quantite requis)"
+          message: "Produit invalide (idProduit + quantite requis)",
         });
       }
 
-      if (p.quantite <= 0) {
+      if (Number(p.quantite) <= 0) {
         return res.status(400).json({
-          message: "Quantité doit être > 0"
+          message: "Quantité doit être > 0",
         });
       }
     }
@@ -63,29 +147,30 @@ const createLivraison = (req, res, next) => {
       datePrevueLivraison,
       description,
       produits,
-      idAdmin: user.id
+      idNoeudDestination: idNoeudDestination || null,
+      idItineraire: idItineraire || null,
+      idAdmin: getUserId(user),
     };
 
-    //SERVICE
     livraisonService.createLivraison(data, (err, result) => {
       if (err) {
         console.error("CREATE ERROR:", err);
-        return res.status(500).json({
-          message: "Erreur création livraison"
+        return res.status(err.statusCode || 500).json({
+          message: err.message || "Erreur création livraison",
         });
       }
 
-      res.status(201).json({
+      return res.status(201).json({
         message: "Livraison + produits créés avec succès",
-        idLivraison: result.insertId
+        idLivraison: result.insertId,
+        idNoeudDestination: data.idNoeudDestination,
+        routeUrl: routeService.buildOpenStreetMapUrl(destination),
       });
     });
-
   } catch (error) {
     next(error);
   }
 };
-
 
 // =======================
 // GET ALL
@@ -93,63 +178,51 @@ const createLivraison = (req, res, next) => {
 const getAllLivraisons = (req, res, next) => {
   const user = req.user;
 
-  //ADMIN
   if (user.role === "admin") {
     return livraisonModel.getAllLivraisons((err, results) => {
       if (err) return next(err);
-      res.json(results.map(l => ({
-            ...l,
-            datePrevueLivraison: formatDate(l.datePrevueLivraison)
-          })));
-    });
-  }
 
-
-// LIVREUR
-if (user.role === "livreur") {
-  const idLivreurConnecte =
-    user.idutilisateur ||
-    user.idUtilisateur ||
-    user.id_user ||
-    user.id;
-
-  console.log("ID LIVREUR ENVOYÉ AU MODEL:", idLivreurConnecte);
-  console.log("USER COMPLET:", user);
-
-  if (!idLivreurConnecte) {
-    return res.status(401).json({
-      message: "ID livreur introuvable dans le token.",
-    });
-  }
-
-  return livraisonModel.getLivraisonsByLivreur(
-    idLivreurConnecte,
-    (err, results) => {
-      if (err) return next(err);
-
-      console.log(
-        "RESULTATS SQL LIVREUR:",
-        results.map((l) => ({
-          idlivraison: l.idlivraison,
-          idLivreur: l.idLivreur,
-          nomLivraison: l.nomLivraison,
-        }))
-      );
-
-      return res.json(
-        results.map((l) => ({
+      const data = results.map((l) =>
+        enrichLivraisonAvecItineraire({
           ...l,
           datePrevueLivraison: formatDate(l.datePrevueLivraison),
-        }))
+        })
       );
+
+      return res.json(data);
+    });
+  }
+
+  if (user.role === "livreur") {
+    const idLivreurConnecte = getUserId(user);
+
+    if (!idLivreurConnecte) {
+      return res.status(401).json({
+        message: "ID livreur introuvable dans le token.",
+      });
     }
-  );
-}
 
-  console.log("USER CONNECTÉ:", req.user);
- 
+    return livraisonModel.getLivraisonsByLivreur(
+      idLivreurConnecte,
+      (err, results) => {
+        if (err) return next(err);
+
+        const data = results.map((l) =>
+          enrichLivraisonAvecItineraire({
+            ...l,
+            datePrevueLivraison: formatDate(l.datePrevueLivraison),
+          })
+        );
+
+        return res.json(data);
+      }
+    );
+  }
+
+  return res.status(403).json({
+    message: "Permission refusée",
+  });
 };
-
 
 // =======================
 // GET BY ID
@@ -157,43 +230,46 @@ if (user.role === "livreur") {
 const getLivraisonById = (req, res, next) => {
   const id = req.params.id;
   const user = req.user;
+  const idUserConnecte = getUserId(user);
 
   livraisonModel.getLivraisonById(id, (err, results) => {
     if (err) return next(err);
 
     if (!results.length) {
       return res.status(404).json({
-        message: "Livraison non trouvée"
+        message: "Livraison non trouvée",
       });
     }
 
     const livraison = results[0];
 
-    // 🔐 SECURITY APRES récupération
-    if (user.role === "livreur" && livraison.idLivreur !== user.id) {
+    if (
+      user.role === "livreur" &&
+      String(livraison.idLivreur) !== String(idUserConnecte)
+    ) {
       return res.status(403).json({
-        message: "Tsy anao ity livraison ity"
+        message: "Tsy anao ity livraison ity",
       });
     }
 
-    res.json({
-  ...livraison,
-  datePrevueLivraison: formatDate(livraison.datePrevueLivraison)
-});
+    return res.json(
+      enrichLivraisonAvecItineraire({
+        ...livraison,
+        datePrevueLivraison: formatDate(livraison.datePrevueLivraison),
+      })
+    );
   });
-  console.log("USER CONNECTÉ:", req.user);
 };
 
-
 // =======================
-// UPDATE
+// UPDATE LIVRAISON
 // =======================
 const updateLivraison = (req, res, next) => {
   if (req.user.role !== "admin") {
-  return res.status(403).json({
-    message: "Admin seulement"
-  });
-}
+    return res.status(403).json({
+      message: "Admin seulement",
+    });
+  }
 
   const id = req.params.id;
 
@@ -202,24 +278,25 @@ const updateLivraison = (req, res, next) => {
 
     if (result.affectedRows === 0) {
       return res.status(404).json({
-        message: "Livraison non trouvée"
+        message: "Livraison non trouvée",
       });
     }
 
-    res.json({ message: "Livraison modifiée" });
+    return res.json({
+      message: "Livraison modifiée",
+    });
   });
 };
 
-
 // =======================
-// DELETE
+// DELETE LIVRAISON
 // =======================
 const deleteLivraison = (req, res, next) => {
   if (req.user.role !== "admin") {
-  return res.status(403).json({
-    message: "Admin seulement"
-  });
-}
+    return res.status(403).json({
+      message: "Admin seulement",
+    });
+  }
 
   const id = req.params.id;
 
@@ -228,14 +305,15 @@ const deleteLivraison = (req, res, next) => {
 
     if (result.affectedRows === 0) {
       return res.status(404).json({
-        message: "Livraison non trouvée"
+        message: "Livraison non trouvée",
       });
     }
 
-    res.json({ message: "Livraison supprimée" });
+    return res.json({
+      message: "Livraison supprimée",
+    });
   });
 };
-
 
 // =======================
 // UPDATE STATUT (SECURISÉ)
@@ -244,12 +322,13 @@ const updateStatut = (req, res, next) => {
   const id = req.params.id;
   const { statut } = req.body;
   const user = req.user;
+  const idUserConnecte = getUserId(user);
 
   const statutsValides = ["en_attente", "en_cours", "livre"];
 
   if (!statutsValides.includes(statut)) {
     return res.status(400).json({
-      message: "Statut invalide"
+      message: "Statut invalide",
     });
   }
 
@@ -258,50 +337,47 @@ const updateStatut = (req, res, next) => {
 
     if (!results.length) {
       return res.status(404).json({
-        message: "Livraison non trouvée"
+        message: "Livraison non trouvée",
       });
     }
 
     const livraison = results[0];
 
-    //  Pas assignée
     if (!livraison.idLivreur || livraison.idLivreur === 0) {
       return res.status(400).json({
-        message: "Livraison tsy mbola assignée"
+        message: "Livraison tsy mbola assignée",
       });
     }
 
-    // Sécurité livreur
-    if (user.role === "livreur" && user.id !== livraison.idLivreur) {
+    if (
+      user.role === "livreur" &&
+      String(livraison.idLivreur) !== String(idUserConnecte)
+    ) {
       return res.status(403).json({
-        message: "Tsy anao ity livraison ity"
+        message: "Tsy anao ity livraison ity",
       });
     }
 
-    // Flow logique
     if (statut === "livre" && livraison.statut === "en_attente") {
       return res.status(400).json({
-        message: "Mila en_cours aloha"
+        message: "Mila en_cours aloha",
       });
     }
 
-    // SERVICE
-    livraisonService.updateStatut(id, statut, (err, data) => {
-      if (err) {
-        return res.status(err.statusCode || 500).json({
-          message: err.message || "Erreur mise à jour statut",
+    livraisonService.updateStatut(id, statut, (errUpdate, data) => {
+      if (errUpdate) {
+        return res.status(errUpdate.statusCode || 500).json({
+          message: errUpdate.message || "Erreur mise à jour statut",
         });
       }
 
-      res.json({
+      return res.json({
         message: "Statut mis à jour",
         capacite: data?.capacite,
       });
     });
   });
 };
-
-
 
 // =======================
 // NEXT LIVRAISON
@@ -310,14 +386,17 @@ const updateStatut = (req, res, next) => {
 // =======================
 const getNextLivraison = (req, res, next) => {
   const user = req.user;
+  const idLivreurConnecte = getUserId(user);
 
-  const idLivreurConnecte =
-    user?.idutilisateur ||
-    user?.idUtilisateur ||
-    user?.id_user ||
-    user?.id;
+  const latLivreur = req.query.lat;
+  const lngLivreur = req.query.lng;
 
   const options = {};
+
+  if (latLivreur && lngLivreur) {
+    options.lat = latLivreur;
+    options.lng = lngLivreur;
+  }
 
   if (user.role === "livreur") {
     if (!idLivreurConnecte) {
@@ -341,132 +420,140 @@ const getNextLivraison = (req, res, next) => {
       });
     }
 
-    res.json({
+    return res.json({
       message:
         user.role === "livreur"
           ? "Prochaine livraison du livreur"
           : "Prochaine livraison globale",
-      data: data[0],
+      data: enrichLivraisonAvecItineraire(data[0]),
     });
   });
 };
 
-
+// =======================
 // TODAY
-
+// =======================
 const getTodayLivraisons = (req, res, next) => {
   livraisonService.getTodayLivraisons((err, data) => {
     if (err) return next(err);
 
-    const formatted = data.map(l => ({
-      ...l,
-      datePrevueLivraison: formatDate(l.datePrevueLivraison)
-    }));
+    const formatted = data.map((l) =>
+      enrichLivraisonAvecItineraire({
+        ...l,
+        datePrevueLivraison: formatDate(l.datePrevueLivraison),
+      })
+    );
 
-    res.json({
+    return res.json({
       message: "Livraisons du jour",
       count: formatted.length,
-      data: formatted
+      data: formatted,
     });
   });
-  console.log("USER CONNECTÉ:", req.user);
 };
 
-
-
+// =======================
 // BY DATE
-
+// =======================
 const getLivraisonsByDate = (req, res, next) => {
   const { date } = req.query;
 
   if (!date) {
     return res.status(400).json({
-      message: "Date requise"
+      message: "Date requise",
     });
   }
 
   livraisonService.getLivraisonsByDate(date, (err, data) => {
     if (err) return next(err);
 
-    res.json({
+    const formatted = data.map((l) =>
+      enrichLivraisonAvecItineraire({
+        ...l,
+        datePrevueLivraison: formatDate(l.datePrevueLivraison),
+      })
+    );
+
+    return res.json({
       message: `Livraisons pour ${date}`,
-      count: data.length,
-      data
+      count: formatted.length,
+      data: formatted,
     });
   });
-  console.log("USER CONNECTÉ:", req.user);
 };
 
-
-
+// =======================
 // HISTORIQUE
-
+// =======================
 const getHistoriqueLivraisons = (req, res, next) => {
   const user = req.user;
+  const idLivreurConnecte = getUserId(user);
 
   if (user.role === "admin") {
     return livraisonService.getHistoriqueLivraisons((err, data) => {
       if (err) return next(err);
 
-      res.json({
+      const enrichedData = enrichListeLivraisonsAvecItineraire(data);
+
+      return res.json({
         message: "Historique (admin)",
-        count: data.length,
-        data
+        count: enrichedData.length,
+        data: enrichedData,
       });
     });
   }
 
-  //  LIVREUR → azy ihany
   if (user.role === "livreur") {
+    if (!idLivreurConnecte) {
+      return res.status(401).json({
+        message: "ID livreur introuvable dans le token.",
+      });
+    }
+
     return livraisonService.getHistoriqueByLivreur(
-      user.id,
+      idLivreurConnecte,
       (err, data) => {
         if (err) return next(err);
 
-        res.json({
+        const enrichedData = enrichListeLivraisonsAvecItineraire(data);
+
+        return res.json({
           message: "Historique (livreur)",
-          count: data.length,
-          data
+          count: enrichedData.length,
+          data: enrichedData,
         });
       }
     );
   }
 
-  // AUTRE
   return res.status(403).json({
-    message: "Permission refusée"
+    message: "Permission refusée",
   });
-  console.log("USER CONNECTÉ:", req.user);
 };
 
-
-
+// =======================
 // STATS
-
+// =======================
 const getStatsLivraisons = (req, res, next) => {
   if (req.user.role !== "admin") {
-  return res.status(403).json({
-    message: "Admin seulement"
-  });
-}
+    return res.status(403).json({
+      message: "Admin seulement",
+    });
+  }
 
   livraisonService.getStatsLivraisons((err, data) => {
     if (err) return next(err);
 
-    res.json({
+    return res.json({
       message: "Statistiques",
-      data
+      data,
     });
   });
 };
 
-
-
+// =======================
 // ASSIGN LIVREUR (ADMIN)
-
-// Vérifier livreur existe (pas dispo)
-const db = require("../config/db");
-
+// =======================
 const assignLivreur = (req, res, next) => {
   const idLivraison = req.params.id;
   const { idLivreur } = req.body;
@@ -505,21 +592,12 @@ const assignLivreur = (req, res, next) => {
         });
       }
 
-      res.json({
+      return res.json({
         message: "Livreur assigné avec succès",
         capacite: data?.capacite,
       });
     });
   });
-};
-
-const formatDate = (date) => {
-  if (!date) return null;
-
-  const d = new Date(date);
-
-  return d.toLocaleDateString("fr-CA"); 
-  // format: YYYY-MM-DD ✔
 };
 
 // =======================
@@ -535,22 +613,25 @@ const searchLivraisons = (req, res, next) => {
     });
   }
 
-  const idLivreurConnecte =
-    user.idutilisateur || user.idUtilisateur || user.id_user || user.id;
+  const idLivreurConnecte = getUserId(user);
 
   const handleResults = (err, results) => {
     if (err) return next(err);
 
     const data = livraisonService.searchLivraisonsByTrie(results, keyword);
 
+    const enrichedData = data.map((l) =>
+      enrichLivraisonAvecItineraire({
+        ...l,
+        datePrevueLivraison: formatDate(l.datePrevueLivraison),
+      })
+    );
+
     return res.json({
       message: "Recherche livraisons",
       keyword,
-      count: data.length,
-      data: data.map((l) => ({
-        ...l,
-        datePrevueLivraison: formatDate(l.datePrevueLivraison),
-      })),
+      count: enrichedData.length,
+      data: enrichedData,
     });
   };
 
@@ -576,6 +657,52 @@ const searchLivraisons = (req, res, next) => {
   });
 };
 
+// =======================
+// TRAJECTOIRE LIVREUR AVEC DIJKSTRA
+// GET /api/livraisons/livreur/trajectoire
+// =======================
+const getTrajectoireLivreur = (req, res, next) => {
+  const user = req.user;
+
+  if (user.role !== "livreur") {
+    return res.status(403).json({
+      message: "Livreur seulement",
+    });
+  }
+
+  const idLivreurConnecte = getUserId(user);
+
+  if (!idLivreurConnecte) {
+    return res.status(401).json({
+      message: "ID livreur introuvable dans le token.",
+    });
+  }
+
+  const options = {
+    idLivreur: idLivreurConnecte,
+    idZoneDepart: req.query.idZoneDepart || null,
+    nomZoneDepart: req.query.zoneDepart || null,
+  };
+
+  trajectoireService.getTrajectoireLivreur(options, (err, result) => {
+    if (err) return next(err);
+
+    const data = (result.data || []).map((livraison) =>
+      enrichLivraisonAvecItineraire({
+        ...livraison,
+        datePrevueLivraison: formatDate(livraison.datePrevueLivraison),
+      })
+    );
+
+    return res.json({
+      message: "Trajectoire conseillée du livreur",
+      zoneDepart: result.zoneDepart,
+      count: data.length,
+      data,
+    });
+  });
+};
+
 module.exports = {
   createLivraison,
   getAllLivraisons,
@@ -590,5 +717,6 @@ module.exports = {
   getStatsLivraisons,
   assignLivreur,
   formatDate,
-  searchLivraisons
+  searchLivraisons,
+  getTrajectoireLivreur,
 };

@@ -78,6 +78,13 @@ router.get(
   controller.searchLivraisons
 );
 
+router.get(
+  "/livraisons/livreur/trajectoire",
+  verifyToken,
+  checkRole("livreur"),
+  controller.getTrajectoireLivreur
+);
+
 // GET BY ID
 router.get(
   "/livraisons/:id",
